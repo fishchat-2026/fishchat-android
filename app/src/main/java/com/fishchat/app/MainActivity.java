@@ -87,8 +87,24 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == REQ_FILE) {
+            Uri[] result = null;
+            if (resultCode == RESULT_OK && data != null) {
+                result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+                if (result == null || result.length == 0) {
+                    Uri single = data.getData();
+                    if (single != null) {
+                        result = new Uri[]{single};
+                    } else if (data.getClipData() != null) {
+                        int n = data.getClipData().getItemCount();
+                        result = new Uri[n];
+                        for (int i = 0; i < n; i++) {
+                            result[i] = data.getClipData().getItemAt(i).getUri();
+                        }
+                    }
+                }
+            }
             if (filePathCallback != null) {
-                filePathCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+                filePathCallback.onReceiveValue(result);
                 filePathCallback = null;
             }
             return;
