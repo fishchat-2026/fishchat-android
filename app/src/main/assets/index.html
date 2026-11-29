@@ -612,7 +612,11 @@ async function importOwn(file){
   toast("恢复中…");
   try{
     const zip=await JSZip.loadAsync(file);
-    const bf=zip.file("backup.json");
+    let bf=zip.file("backup.json");
+    if(!bf){
+      const cand=Object.keys(zip.files).find(n=>/(^|\/)backup\.json$/i.test(n));
+      if(cand) bf=zip.file(cand);
+    }
     if(!bf){
       const hasOfficial=Object.keys(zip.files).some(n=>/chat_session_index\.json$/i.test(n));
       if(hasOfficial) return importZip(file);
@@ -640,7 +644,7 @@ async function importOwn(file){
     renderList();
     if(!cur&&convs[0]){ cur=convs[0]; await renderMsgs(); }
     toast("恢复了 "+n+" 段对话");
-  }catch(e){ toast("恢复失败："+(e.message||e)); }
+  }catch(e){ toast("恢复失败："+(e&&e.message?e.message:e)); }
 }
 
 /* ---------- settings ---------- */
