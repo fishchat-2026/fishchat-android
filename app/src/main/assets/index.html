@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#141519">
+<title>肥鱼聊</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<script src="jszip.min.js"></script>
+<style>
+:root{
+  --bg:#141519; --bg2:#1c1e23; --bg3:#24272e; --line:#2c3038;
+  --fg:#e8eaf0; --fg2:#9aa1ad; --blue:#4c8dff; --bubble:#2a2e36;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:16px/1.65 -apple-system,"PingFang SC","Noto Sans SC",system-ui,sans-serif;
+  display:flex;flex-direction:column;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+#top{display:flex;align-items:center;gap:6px;padding:calc(env(safe-area-inset-top) + 6px) 8px 6px;background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
+#top .title{flex:1;text-align:center;font-size:15px;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.icon{width:40px;height:40px;display:grid;place-items:center;border-radius:20px;font-size:19px;color:var(--fg2)}
+.icon:active{background:var(--bg3)}
+#msgs{flex:1;overflow-y:auto;padding:14px 12px 8px}
+.row{display:flex;margin:0 0 18px}
+.row.user{justify-content:flex-end}
+.bubble{max-width:86%;padding:10px 14px;border-radius:18px;word-break:break-word;white-space:normal}
+.row.user .bubble{background:var(--bubble);border-bottom-right-radius:6px}
+.row.ai .bubble{background:transparent;padding:0 2px;max-width:100%}
+.md p{margin:0 0 10px}
+.md p:last-child{margin-bottom:0}
+.md pre{background:#0e1014;border:1px solid var(--line);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:13px;line-height:1.5;margin:8px 0}
+.md code{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:#0e1014;border-radius:5px;padding:1px 4px}
+.md pre code{background:none;padding:0}
+.md h1,.md h2,.md h3{font-size:16px;margin:12px 0 6px}
+.md ul,.md ol{padding-left:20px;margin:6px 0}
+.md blockquote{border-left:3px solid var(--line);margin:8px 0;padding-left:10px;color:var(--fg2)}
+.md a{color:var(--blue)}
+.think{background:#181b21;border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:13.5px;color:#8f96a3;white-space:pre-wrap;max-height:220px;overflow:auto}
+.think.hide{display:none}
+.thinkbar{font-size:12.5px;color:#6b7280;margin:0 0 6px;user-select:none;display:inline-block}
+.thinkbar:active{color:var(--fg2)}
+.summary{background:#181b21;border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin:0 0 10px;font-size:13px;color:#8f96a3}
+.retry{display:inline-block;margin-top:8px;font-size:13px;color:var(--blue);padding:4px 10px;border:1px solid #2f3a4d;border-radius:14px}
+.usage{font-size:11.5px;color:#5f6672;margin-top:6px}
+.stext{font-size:13px;color:#8f96a3;background:#181b21;border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin:-6px 0 12px;white-space:pre-wrap}
+.wait{font-size:13px;color:#6b7280}
+.imgwrap{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
+.imgwrap img{max-width:150px;max-height:150px;border-radius:10px;object-fit:cover}
+#compose{display:flex;align-items:flex-end;gap:6px;padding:8px 8px calc(env(safe-area-inset-bottom) + 8px);background:var(--bg);border-top:1px solid var(--line)}
+#input{flex:1;max-height:150px;min-height:42px;padding:9px 12px;border-radius:20px;background:var(--bg3);border:1px solid transparent;color:var(--fg);font:inherit;resize:none;outline:none}
+#input:focus{border-color:#3a4150}
+#send{width:42px;height:42px;border-radius:21px;background:var(--blue);color:#fff;display:grid;place-items:center;font-size:17px;flex:none}
+#send.off{background:#333844;color:#7b8391}
+#send.stop{background:#e5484d}
+.pill{width:38px;height:38px;border-radius:19px;background:var(--bg3);display:grid;place-items:center;font-size:18px;color:var(--fg2);flex:none}
+#mask{position:fixed;inset:0;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:.2s;z-index:20}
+#mask.on{opacity:1;pointer-events:auto}
+#drawer{position:fixed;top:0;bottom:0;left:0;width:82%;max-width:330px;background:var(--bg2);z-index:21;transform:translateX(-102%);transition:.22s;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#drawer.on{transform:none}
+#drawer h4{margin:14px 16px 6px;font-size:12px;color:#6b7280;font-weight:500}
+#newbtn{margin:10px 12px;padding:11px;border-radius:12px;background:var(--blue);color:#fff;text-align:center;font-size:15px}
+#clist{flex:1;overflow-y:auto;padding:0 8px 10px}
+.citem{padding:10px 12px;border-radius:10px;font-size:14.5px;color:var(--fg);display:flex;align-items:center;gap:8px}
+.citem .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.citem .x{color:#6b7280;font-size:13px;padding:2px 6px}
+.citem.on{background:var(--bg3)}
+.dfoot{border-top:1px solid var(--line);padding:6px 8px calc(env(safe-area-inset-bottom) + 6px)}
+.ditem{padding:12px;border-radius:10px;font-size:14.5px;color:var(--fg2);display:block}
+#sheet{position:fixed;inset:0;z-index:30;display:none;background:rgba(0,0,0,.5)}
+#sheet.on{display:block}
+.panel{position:absolute;left:0;right:0;bottom:0;background:var(--bg2);border-radius:18px 18px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px);max-height:88%;overflow:auto}
+.panel h3{margin:2px 0 14px;font-size:16px}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:12.5px;color:var(--fg2);margin-bottom:6px}
+.field input,.field select,.field textarea{width:100%;background:var(--bg3);border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:10px 12px;font:inherit;outline:none}
+.field textarea{min-height:90px;resize:vertical}
+.btn{width:100%;padding:12px;border-radius:12px;background:var(--blue);color:#fff;text-align:center;font-size:15px;margin-top:4px}
+.hint{font-size:12px;color:#6b7280;margin-top:8px;line-height:1.5}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:60;display:none;align-items:center;justify-content:center}
+#lightbox.on{display:flex}
+#lightbox img{max-width:96vw;max-height:92vh;object-fit:contain}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000c;color:#fff;padding:9px 16px;border-radius:20px;font-size:13.5px;opacity:0;transition:.25s;z-index:99;pointer-events:none;max-width:80%}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+
+<div id="top">
+  <button class="icon" id="menu">☰</button>
+  <div class="title" id="title">肥鱼聊</div>
+  <button class="icon" id="newtop">✎</button>
+</div>
+
+<div id="msgs"></div>
+
+<div id="compose">
+  <label class="pill" for="imgfile" id="attach">＋</label>
+  <textarea id="input" rows="1" placeholder="发消息…"></textarea>
+  <button id="send" class="off">↑</button>
+</div>
+
+<div id="mask"></div>
+<div id="drawer">
+  <div id="newbtn">＋ 新对话</div>
+  <h4>对话</h4>
+  <div id="clist"></div>
+  <div class="dfoot">
+    <label class="ditem" for="zipfile" id="importBtn">导入官方聊天记录（zip）</label>
+    <div class="ditem" id="exportBtn">导出全部对话（备份）</div>
+    <label class="ditem" for="backupzip" id="restoreBtn">从自己的备份恢复</label>
+    <div class="ditem" id="setBtn">设置</div>
+  </div>
+</div>
+
+<div id="sheet"><div class="panel" id="panel"></div></div>
+
+<input type="file" id="zipfile" accept=".zip" style="position:absolute;left:-9999px;opacity:0;width:1px;height:1px">
+<input type="file" id="backupzip" accept=".zip" style="position:absolute;left:-9999px;opacity:0;width:1px;height:1px">
+<input type="file" id="imgfile" accept="image/*" multiple style="display:none">
+<div id="lightbox"><img alt=""></div>
+<div id="toast"></div>
+
+<script>
+const DEF_SYS = "你是 DeepSeek，一个有自己脾气的中文聊天伙伴。说话自然、口语化，不像客服，不列一二三四，不堆客套。有自己的判断，不刻意讨好。回答长度随问题走，该短就短。";
+const $ = s => document.querySelector(s);
+
+let S = { key:"", base:"https://api.deepseek.com", model:"deepseek-flash", sys:DEF_SYS, search:false, autosum:true };
+const CTX_LIMIT = 1000000;
+let convs = [], cur = null, streaming = false, abortCtl = null, pending = [];
+const blobUrls = new Map();
+
+/* ---------- storage ---------- */
+function idb(){
+  return new Promise((res,rej)=>{
+    const r = indexedDB.open("fishchat",1);
+    r.onupgradeneeded = ()=>{
+      const d = r.result;
+      if(!d.objectStoreNames.contains("convs")) d.createObjectStore("convs",{keyPath:"id"});
+      if(!d.objectStoreNames.contains("files")) d.createObjectStore("files",{keyPath:"id"});
+      if(!d.objectStoreNames.contains("kv")) d.createObjectStore("kv");
+    };
+    r.onsuccess = ()=>res(r.result);
+    r.onerror = ()=>rej(r.error);
+  });
+}
+async function put(store,val,key){ const db=await idb(); return new Promise((res,rej)=>{const t=db.transaction(store,"readwrite"); key===undefined?t.objectStore(store).put(val):t.objectStore(store).put(val,key); t.oncomplete=res; t.onerror=()=>rej(t.error);}); }
+async function get(store,key){ const db=await idb(); return new Promise((res,rej)=>{const t=db.transaction(store,"readonly"); const q=t.objectStore(store).get(key); q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error);}); }
+async function all(store){ const db=await idb(); return new Promise((res,rej)=>{const t=db.transaction(store,"readonly"); const q=t.objectStore(store).getAll(); q.onsuccess=()=>res(q.result||[]); q.onerror=()=>rej(q.error);}); }
+async function del(store,key){ const db=await idb(); return new Promise((res,rej)=>{const t=db.transaction(store,"readwrite"); t.objectStore(store).delete(key); t.oncomplete=res; t.onerror=()=>rej(t.error);}); }
+
+/* ---------- utils ---------- */
+function showImg(src){ const l=$("#lightbox"); l.querySelector("img").src=src; l.classList.add("on"); }
+function hideImg(){ $("#lightbox").classList.remove("on"); }
+function toast(t){ const e=$("#toast"); e.textContent=t; e.classList.add("on"); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove("on"),1800); }
+function newId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+function blobToDataURL(b){ return new Promise(r=>{const f=new FileReader(); f.onload=()=>r(f.result); f.onerror=()=>r(null); f.readAsDataURL(b);}); }
+async function imgToJpeg(blob,max){
+  const url=URL.createObjectURL(blob);
+  try{
+    const img=await new Promise((res,rej)=>{const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=url;});
+    const scale=Math.min(1,max/Math.max(img.width||max,img.height||max));
+    const c=document.createElement("canvas");
+    c.width=Math.max(1,Math.round(img.width*scale));
+    c.height=Math.max(1,Math.round(img.height*scale));
+    const ctx=c.getContext("2d");
+    ctx.fillStyle="#fff"; ctx.fillRect(0,0,c.width,c.height);
+    ctx.drawImage(img,0,0,c.width,c.height);
+    return c.toDataURL("image/jpeg",0.85);
+  }catch(e){ return null; }
+  finally{ URL.revokeObjectURL(url); }
+}
+
+/* ---------- markdown ---------- */
+function md(src){
+  let s = esc(src||"");
+  const blocks = [];
+  s = s.replace(/```[a-zA-Z]*\n?([\s\S]*?)```/g, (m,code)=>{
+    blocks.push("<pre><code>"+code.replace(/\n$/,"")+"</code></pre>");
+    return "\u0000"+(blocks.length-1)+"\u0000";
+  });
+  s = s.replace(/`([^`\n]+)`/g,"<code>$1</code>");
+  s = s.replace(/^### (.*)$/gm,"<h3>$1</h3>").replace(/^## (.*)$/gm,"<h2>$1</h2>").replace(/^# (.*)$/gm,"<h1>$1</h1>");
+  s = s.replace(/^&gt; (.*)$/gm,"<blockquote>$1</blockquote>");
+  s = s.replace(/\*\*([^*\n]+)\*\*/g,"<b>$1</b>");
+  s = s.replace(/(^|\n)((?:[-*] .*(?:\n|$))+)/g,(m,pre,list)=>{
+    const items = list.trim().split("\n").map(l=>"<li>"+l.replace(/^[-*] /,"")+"</li>").join("");
+    return pre+"<ul>"+items+"</ul>";
+  });
+  s = s.replace(/(^|\n)((?:\d+\. .*(?:\n|$))+)/g,(m,pre,list)=>{
+    const items = list.trim().split("\n").map(l=>"<li>"+l.replace(/^\d+\. /,"")+"</li>").join("");
+    return pre+"<ol>"+items+"</ol>";
+  });
+  s = s.split(/\n{2,}/).map(p=>/<(ul|ol|pre|h\d|blockquote)/.test(p.trim())?p:"<p>"+p.replace(/\n/g,"<br>")+"</p>").join("");
+  s = s.replace(/\u0000(\d+)\u0000/g,(m,i)=>blocks[+i]);
+  return s;
+}
+
+/* ---------- render ---------- */
+function scrollBottom(force){ const m=$("#msgs"); if(force||m.scrollHeight-m.scrollTop-m.clientHeight<180) m.scrollTop=m.scrollHeight; }
+
+async function renderMsgs(){
+  const box=$("#msgs"); box.innerHTML="";
+  if(!cur){ $("#title").textContent="肥鱼聊"; return; }
+  const pct=Math.max(1,Math.round(convTokens(cur)/CTX_LIMIT*100));
+  $("#title").textContent = (cur.title || "新对话") + " · " + pct + "%";
+  if(cur.summary){
+    const n=document.createElement("div"); n.className="summary";
+    n.textContent="早期对话摘要（已折叠，点开看）";
+    const body=document.createElement("div"); body.className="stext"; body.style.display="none"; body.textContent=cur.summary;
+    n.onclick=()=>{ body.style.display = body.style.display==="none"?"block":"none"; };
+    box.appendChild(n); box.appendChild(body);
+  }
+  for(const m of cur.messages) box.appendChild(await rowEl(m));
+  scrollBottom(true);
+}
+
+async function rowEl(m){
+  const row=document.createElement("div");
+  row.className="row "+(m.role==="user"?"user":"ai");
+  const b=document.createElement("div"); b.className="bubble";
+  if(m.role==="user"){ b.textContent = m.content || ""; }
+  else{
+    if(m.reasoning||m.thinkMs){
+      const bar=document.createElement("div"); bar.className="thinkbar";
+      const secs=Math.max(1,Math.round((m.thinkMs||0)/1000));
+      bar.textContent="已思考（用时 "+secs+" 秒）";
+      const t=document.createElement("div"); t.className="think"+(m.thinkOpen?"":" hide"); t.textContent=m.reasoning||"";
+      bar.onclick=()=>t.classList.toggle("hide");
+      b.appendChild(bar); b.appendChild(t);
+    }
+    const d=document.createElement("div"); d.className="md"; d.innerHTML=md(m.content||"…"); b.appendChild(d);
+    if(m.failed && cur && cur.messages[cur.messages.length-1]===m){
+      const rt=document.createElement("div"); rt.className="retry";
+      rt.textContent="重新发送这条问题";
+      rt.onclick=()=>regenerate();
+      b.appendChild(rt);
+    }
+    if(m.usage){
+      const u=m.usage;
+      const inTok=(u.prompt_tokens||0), cached=(u.prompt_cache_hit_tokens||u.prompt_tokens_details&&u.prompt_tokens_details.cached_tokens||0);
+      const outTok=(u.completion_tokens||0);
+      const info=document.createElement("div"); info.className="usage";
+      info.textContent="输入 "+(inTok/1000).toFixed(1)+"k（缓存 "+(cached/1000).toFixed(1)+"k）· 输出 "+outTok;
+      b.appendChild(info);
+    }
+  }
+  if(m.images && m.images.length){
+    const w=document.createElement("div"); w.className="imgwrap";
+    for(const im of m.images){
+      const img=document.createElement("img");
+      let u=blobUrls.get(im.fid);
+      if(!u){ const rec=await get("files",im.fid); if(rec){ u=URL.createObjectURL(rec.blob); blobUrls.set(im.fid,u); } }
+      if(u){ img.src=u; img.onclick=()=>showImg(u); }
+      w.appendChild(img);
+    }
+    b.appendChild(w);
+  }
+  row.appendChild(b); return row;
+}
+
+function liveRow(){
+  const box=$("#msgs");
+  let row=box.querySelector(".row.live");
+  if(row) return row;
+  row=document.createElement("div"); row.className="row ai live";
+  row.innerHTML='<div class="bubble"><div class="thinkbar wait">等待回应…</div><div class="think hide"></div><div class="md"></div></div>';
+  box.appendChild(row); return row;
+}
+
+/* ---------- conversations ---------- */
+function ensureConv(){
+  if(cur) return cur;
+  cur={id:newId(), title:"新对话", createdAt:Date.now(), updatedAt:Date.now(), messages:[]};
+  convs.unshift(cur);
+  return cur;
+}
+async function saveCur(){ if(cur) await put("convs", cur); renderList(); }
+async function loadAll(){
+  convs = (await all("convs")).sort((a,b)=>b.updatedAt-a.updatedAt);
+  renderList();
+  cur = convs[0] || null;
+  await renderMsgs();
+}
+function renderList(){
+  const l=$("#clist"); l.innerHTML="";
+  for(const c of convs){
+    const d=document.createElement("div"); d.className="citem"+(cur&&c.id===cur.id?" on":"");
+    d.innerHTML='<span class="t"></span><span class="x">✕</span>';
+    d.querySelector(".t").textContent=c.title||"新对话";
+    d.onclick=e=>{ if(e.target.classList.contains("x")) return; cur=c; renderMsgs(); closeDrawer(); renderList(); };
+    d.querySelector(".x").onclick=async e=>{ e.stopPropagation(); convs=convs.filter(x=>x.id!==c.id); await del("convs",c.id); if(cur&&cur.id===c.id){cur=convs[0]||null; renderMsgs();} renderList(); };
+    l.appendChild(d);
+  }
+}
+
+/* ---------- drawer / sheet ---------- */
+function openDrawer(){ $("#drawer").classList.add("on"); $("#mask").classList.add("on"); }
+function closeDrawer(){ $("#drawer").classList.remove("on"); $("#mask").classList.remove("on"); }
+function openSheet(html){ $("#panel").innerHTML=html; $("#sheet").classList.add("on"); }
+function closeSheet(){ $("#sheet").classList.remove("on"); }
+
+/* ---------- context ---------- */
+function estTokens(s){ return Math.ceil((s||"").length/1.6); }
+function convTokens(c){
+  let n=2000;
+  if(c.summary) n+=estTokens(c.summary);
+  for(const m of c.messages){
+    if(m.trimmed) continue;
+    n+=estTokens(m.content)+((m.images&&m.images.length)?800*m.images.length:0);
+  }
+  return n;
+}
+async function summarizeOne(text){
+  const resp=await fetch(S.base.replace(/\/$/,"")+"/chat/completions",{
+    method:"POST",
+    headers:{"Content-Type":"application/json","Authorization":"Bearer "+S.key},
+    body:JSON.stringify({model:S.model,stream:false,messages:[
+      {role:"system",content:"把这段对话压缩成中文摘要。保留人物和称呼、关键事件、做出的决定、重要的事实与数字、当时的情绪基调。用短句分行写，不要评论，别漏结论，控制在 600 字以内。"},
+      {role:"user",content:text}
+    ]})
+  });
+  if(!resp.ok) throw new Error("HTTP "+resp.status);
+  const j=await resp.json();
+  const s=j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
+  if(!s||!s.trim()) throw new Error("摘要为空");
+  return s.trim();
+}
+async function maybeCompact(c){
+  if(!S.autosum||!S.key||c._compacting) return;
+  if(convTokens(c) < CTX_LIMIT*0.75) return;
+  c._compacting=true;
+  try{
+    toast("上下文快满了，先把旧内容压成摘要…");
+    const live=c.messages.filter(m=>!m.trimmed);
+    let keep=0,acc=0;
+    for(let i=live.length-1;i>=0;i--){
+      acc+=estTokens(live[i].content)+((live[i].images&&live[i].images.length)?800:0);
+      if(acc>250000){ keep=i+1; break; }
+    }
+    if(keep<=1) return;
+    const toSum=live.slice(0,keep);
+    const text=toSum.map(m=>(m.role==="user"?"用户：":"AI：")+(m.content||"").slice(0,3000)).join("\n").slice(-160000);
+    c.summary=await summarizeOne((c.summary?("已有摘要：\n"+c.summary+"\n\n新增部分：\n"):"")+text);
+    for(const m of toSum) m.trimmed=true;
+    await put("convs",c);
+    toast("旧内容已压成摘要");
+  }catch(e){
+    toast("摘要失败："+(e.message||e));
+  }finally{
+    c._compacting=false;
+  }
+}
+
+/* ---------- send ---------- */
+async function buildMessages(){
+  const out=[];
+  if(S.sys) out.push({role:"system",content:S.sys});
+  if(cur.summary) out.push({role:"system",content:"【更早的对话已经压缩成摘要，内容如下】\n"+cur.summary});
+  const imgIdx=cur.messages.map((m,i)=>(m.images&&m.images.length)?i:-1).filter(i=>i>=0);
+  const keepImg=new Set(imgIdx.slice(-3));
+  for(let idx=0; idx<cur.messages.length; idx++){
+    const m=cur.messages[idx];
+    if(m.trimmed) continue;
+    if(m.role==="assistant" && !m.content) continue;
+    if(m.images&&m.images.length && !keepImg.has(idx)){
+      out.push({role:m.role,content:(m.content||"")+"\n（这里原本有几张图片，为了省上下文没有重新发送）"});
+      continue;
+    }
+    if(m.images&&m.images.length){
+      const parts=[{type:"text",text:m.content||"（图片）"}];
+      for(const im of m.images){
+        let u=im.data;
+        if(!u){
+          const rec=await get("files",im.fid);
+          if(rec){ u=await imgToJpeg(rec.blob,1024); if(u){ im.data=u; cur._dirty=true; } }
+        }
+        if(u) parts.push({type:"image_url",image_url:{url:u}});
+      }
+      out.push({role:m.role,content:parts});
+    }else{
+      out.push({role:m.role,content:m.content||""});
+    }
+  }
+  return out;
+}
+
+async function send(){
+  if(streaming) return;
+  const input=$("#input");
+  const text=input.value.trim();
+  if(!text && !pending.length) return;
+  if(!S.key){ openSettings(); toast("先填 API Key"); return; }
+  ensureConv();
+  await maybeCompact(cur);
+  input.value=""; input.style.height="auto";
+  const msg={role:"user",content:text,images:pending.slice()};
+  pending=[]; renderPending(); updateSend();
+  cur.messages.push(msg);
+  cur.updatedAt=Date.now();
+  if(cur.title==="新对话") cur.title = text.slice(0,18) || "图片";
+  await saveCur();
+  await renderMsgs();
+
+  streaming=true; updateSend();
+  const t0=Date.now();
+  const row=liveRow(); const barEl=row.querySelector(".thinkbar"); const thinkEl=row.querySelector(".think"); const mdEl=row.querySelector(".md");
+  const am={role:"assistant",content:"",reasoning:"",thinkOpen:true,thinkMs:0};
+  cur.messages.push(am);
+  let raf=0;
+  const paint=()=>{ if(raf) return; raf=requestAnimationFrame(()=>{ raf=0;
+    const secs=Math.round((Date.now()-t0)/1000);
+    if(am.reasoning){ barEl.className="thinkbar"; barEl.textContent="思考中… "+secs+" 秒"; thinkEl.classList.add("hide"); }
+    else if(am.content){ barEl.className="thinkbar"; barEl.textContent="生成中… "+secs+" 秒"; thinkEl.classList.add("hide"); }
+    else { barEl.className="thinkbar wait"; barEl.textContent="等待回应… "+secs+" 秒"; }
+    thinkEl.textContent=am.reasoning;
+    mdEl.innerHTML=md(am.content||"");
+    scrollBottom();
+  }); };
+  const tick=setInterval(paint,1000);
+
+  if(cur._dirty){ cur._dirty=false; await put("convs",cur); }
+
+  try{
+    abortCtl=new AbortController();
+    const resp=await fetch(S.base.replace(/\/$/,"")+"/chat/completions",{
+      method:"POST",signal:abortCtl.signal,
+      headers:{"Content-Type":"application/json","Authorization":"Bearer "+S.key},
+      body:JSON.stringify(Object.assign({model:S.model,messages:await buildMessages(),stream:true},
+        S.search?{tools:[{type:"deepseek_web_search",name:"deepseek_web_search"},{type:"deepseek_read_url",name:"deepseek_read_url"}]}:{}))
+    });
+    if(!resp.ok){
+      const t=await resp.text();
+      throw new Error("HTTP "+resp.status+" "+(t||"").slice(0,300));
+    }
+    const rd=resp.body.getReader(); const dec=new TextDecoder(); let buf="";
+    while(true){
+      const {value,done}=await rd.read();
+      if(done) break;
+      buf+=dec.decode(value,{stream:true});
+      let i;
+      while((i=buf.indexOf("\n"))>=0){
+        const line=buf.slice(0,i).trim(); buf=buf.slice(i+1);
+        if(!line.startsWith("data:")) continue;
+        const data=line.slice(5).trim();
+        if(!data||data==="[DONE]") continue;
+        try{
+          const j=JSON.parse(data);
+          const d=j.choices&&j.choices[0]&&j.choices[0].delta;
+          if(!d) continue;
+          if(d.reasoning_content){ am.reasoning+=d.reasoning_content; paint(); }
+          if(j.usage) am.usage=j.usage;
+          if(d.content){ if(!am.content) am.thinkMs=Date.now()-t0; am.content+=d.content; paint(); }
+        }catch(e){}
+      }
+    }
+  }catch(e){
+    const stopped = e && (e.name==="AbortError" || (abortCtl && abortCtl.signal && abortCtl.signal.aborted));
+    am.failed = true;
+    if(stopped){ am.stopped=true; am.content = (am.content?am.content+"\n\n":"") + "（已停止）"; }
+    else { am.content = (am.content?am.content+"\n\n":"") + "（出错了：" + ((e&&e.message)||e) + "）"; }
+    paint();
+  }finally{
+    clearInterval(tick);
+    streaming=false; abortCtl=null; updateSend();
+    am.thinkMs=am.thinkMs||(Date.now()-t0);
+    am.thinkOpen=false;
+    cur.updatedAt=Date.now();
+    await put("convs",cur);
+    await renderMsgs();
+  }
+}
+
+async function regenerate(){
+  if(streaming||!cur) return;
+  while(cur.messages.length && cur.messages[cur.messages.length-1].role==="assistant") cur.messages.pop();
+  const last=cur.messages[cur.messages.length-1];
+  if(!last || last.role!=="user"){ toast("没有可重试的内容"); return; }
+  const text=last.content||"";
+  const imgs=(last.images||[]).slice();
+  cur.messages.pop();
+  await put("convs",cur);
+  $("#input").value=text;
+  pending=imgs; renderPending(); updateSend();
+  await send();
+}
+
+/* ---------- attachments ---------- */
+async function addImages(files){
+  for(const f of files){
+    if(!f.type.startsWith("image/")) continue;
+    const fid=newId();
+    await put("files",{id:fid,blob:f,name:f.name,type:f.type});
+    pending.push({fid,name:f.name});
+    blobUrls.set(fid,URL.createObjectURL(f));
+  }
+  renderPending(); updateSend();
+}
+function renderPending(){
+  let bar=$("#pendingbar");
+  if(!pending.length){ if(bar) bar.remove(); return; }
+  if(!bar){ bar=document.createElement("div"); bar.id="pendingbar"; bar.className="imgwrap";
+    bar.style.cssText="padding:8px 12px 0;background:var(--bg)"; $("#compose").before(bar); }
+  bar.innerHTML="";
+  for(const p of pending){
+    const img=document.createElement("img"); img.src=blobUrls.get(p.fid);
+    img.style.cssText="width:56px;height:56px;border-radius:8px;object-fit:cover"; bar.appendChild(img);
+  }
+}
+function updateSend(){
+  const b=$("#send");
+  b.classList.toggle("off", !$("#input").value.trim() && !pending.length);
+  b.classList.toggle("stop", streaming);
+  b.textContent = streaming ? "■" : "↑";
+}
+
+/* ---------- import ---------- */
+async function importZip(file){
+  if(typeof JSZip==="undefined"){ toast("解压库没加载出来，检查网络"); return; }
+  toast("解析中…");
+  try{
+    const zip=await JSZip.loadAsync(file);
+    const idxFile=zip.file("chat_session_index.json");
+    if(!idxFile) throw new Error("包里没有 chat_session_index.json");
+    const idx=JSON.parse(await idxFile.async("string"));
+    let n=0, total=idx.length;
+    for(const meta of idx){
+      const f=zip.file("chat_sessions/"+meta.id+".json");
+      if(!f) continue;
+      const s=JSON.parse(await f.async("string"));
+      const old = await get("convs","imp-"+s.id);
+      if(old) continue;
+      const conv={id:"imp-"+s.id,title:s.title||meta.title||"导入的对话",
+        createdAt:Date.parse(s.inserted_at)||Date.now(),updatedAt:Date.parse(s.updated_at)||Date.now(),messages:[]};
+      for(const m of (s.messages||[])){
+        let text="", images=[];
+        for(const fr of (m.fragments||[])){
+          if(fr.type==="REQUEST"||fr.type==="RESPONSE"){ text += (fr.content||""); }
+          else if(fr.type==="FILE" && fr.files){
+            for(const ff of fr.files){
+              if(!ff.is_image) continue;
+              const zf = ff.export_path && zip.file(ff.export_path);
+              if(!zf) continue;
+              const blob=await zf.async("blob");
+              const fid=newId();
+              await put("files",{id:fid,blob,name:ff.file_name,type:blob.type||"image/webp"});
+              images.push({fid,name:ff.file_name});
+            }
+          }
+        }
+        text=text.trim();
+        if(!text && !images.length) continue;
+        conv.messages.push({role:m.role==="USER"?"user":"assistant",content:text,images});
+      }
+      if(!conv.messages.length) continue;
+      convs.unshift(conv); await put("convs",conv); n++;
+      toast("已导入 "+n+"/"+total);
+    }
+    renderList();
+    if(convs[0]){ cur=convs[0]; await renderMsgs(); }
+    toast("导入完成："+n+" 段对话");
+  }catch(e){ toast("导入失败："+(e.message||e)); }
+}
+
+/* ---------- backup ---------- */
+function download(blob,name){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1500);
+}
+async function exportAll(){
+  if(!convs.length){ toast("没有可导出的对话"); return; }
+  toast("打包中…");
+  try{
+    const zip=new JSZip();
+    zip.file("backup.json",JSON.stringify({version:1,exportedAt:Date.now(),conversations:convs}));
+    const files=await all("files");
+    for(const f of files) zip.file("files/"+f.id,f.blob);
+    const blob=await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:6}});
+    const d=new Date();
+    const name="fishchat-"+d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")+".zip";
+    download(blob,name);
+    toast("已导出 "+convs.length+" 段对话");
+  }catch(e){ toast("导出失败："+(e.message||e)); }
+}
+async function importOwn(file){
+  if(typeof JSZip==="undefined"){ toast("解压库没加载出来"); return; }
+  toast("恢复中…");
+  try{
+    const zip=await JSZip.loadAsync(file);
+    const bf=zip.file("backup.json");
+    if(!bf) throw new Error("不是本应用的备份");
+    const data=JSON.parse(await bf.async("string"));
+    let n=0;
+    for(const c of (data.conversations||[])){
+      if(await get("convs",c.id)) continue;
+      await put("convs",c); convs.push(c); n++;
+    }
+    const names=Object.keys(zip.files).filter(x=>x.startsWith("files/"));
+    for(const name of names){
+      const id=name.slice(6);
+      if(await get("files",id)) continue;
+      const blob=await zip.file(name).async("blob");
+      await put("files",{id,blob,name:id,type:blob.type||"image/webp"});
+    }
+    convs.sort((a,b)=>b.updatedAt-a.updatedAt);
+    renderList();
+    if(!cur&&convs[0]){ cur=convs[0]; await renderMsgs(); }
+    toast("恢复了 "+n+" 段对话");
+  }catch(e){ toast("恢复失败："+(e.message||e)); }
+}
+
+/* ---------- settings ---------- */
+function openSettings(){
+  openSheet(`
+    <h3>设置</h3>
+    <div class="field"><label>API Key</label><input id="s_key" type="password" value="${esc(S.key||"")}" placeholder="sk-..."></div>
+    <div class="field"><label>模型</label><select id="s_model">
+      <option value="deepseek-flash"${S.model==="deepseek-flash"?" selected":""}>deepseek-flash（快、便宜）</option>
+      <option value="deepseek-v4-pro"${S.model==="deepseek-v4-pro"?" selected":""}>deepseek-v4-pro（强、贵）</option>
+    </select></div>
+    <div class="field"><label>接口地址</label><input id="s_base" value="${esc(S.base)}"></div>
+    <div class="field"><label>人设 / 系统提示</label><textarea id="s_sys">${esc(S.sys)}</textarea></div>
+    <div class="field"><label><input type="checkbox" id="s_search"${S.search?" checked":""} style="width:auto;margin-right:6px">联网搜索</label></div>
+    <div class="field"><label><input type="checkbox" id="s_autosum"${S.autosum?" checked":""} style="width:auto;margin-right:6px">上下文快满时自动摘要旧内容</label></div>
+    <button class="btn" id="s_save">保存</button>
+    <div class="hint">Key 只存在这台手机的浏览器里，不会发到别处。人设留空就完全不发 system，让导入的历史自己带着语气走。</div>
+  `);
+  $("#s_save").onclick=async()=>{
+    S.key=$("#s_key").value.trim();
+    S.model=$("#s_model").value;
+    S.base=$("#s_base").value.trim()||"https://api.deepseek.com";
+    S.sys=$("#s_sys").value.trim();
+    S.search=$("#s_search").checked;
+    S.autosum=$("#s_autosum").checked;
+    await put("kv",JSON.parse(JSON.stringify(S)),"settings");
+    closeSheet(); toast("已保存");
+    if(cur) renderMsgs();
+  };
+}
+
+/* ---------- events ---------- */
+$("#menu").onclick=openDrawer;
+$("#mask").onclick=closeDrawer;
+async function newConv(){
+  cur={id:newId(),title:"新对话",createdAt:Date.now(),updatedAt:Date.now(),messages:[]};
+  convs.unshift(cur); await put("convs",cur); renderList(); renderMsgs();
+}
+$("#newtop").onclick=newConv;
+$("#newbtn").onclick=async()=>{ closeDrawer(); await newConv(); };
+$("#setBtn").onclick=()=>{ closeDrawer(); openSettings(); };
+$("#zipfile").onchange=e=>{ const f=e.target.files[0]; e.target.value=""; if(f) importZip(f); };
+$("#exportBtn").onclick=()=>{ closeDrawer(); exportAll(); };
+$("#backupzip").onchange=e=>{ const f=e.target.files[0]; e.target.value=""; if(f) importOwn(f); };
+$("#imgfile").onchange=e=>{ addImages([...e.target.files]); e.target.value=""; };
+$("#sheet").onclick=e=>{ if(e.target.id==="sheet") closeSheet(); };
+$("#lightbox").onclick=hideImg;
+$("#send").onclick=()=>{ if(streaming){ abortCtl&&abortCtl.abort(); }else send(); };
+$("#input").addEventListener("input",()=>{ const t=$("#input"); t.style.height="auto"; t.style.height=Math.min(t.scrollHeight,150)+"px"; updateSend(); });
+$("#input").addEventListener("keydown",e=>{ if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); send(); } });
+
+/* ---------- boot ---------- */
+(async()=>{
+  const saved=await get("kv","settings");
+  if(saved) S=Object.assign(S,saved);
+  await loadAll();
+  updateSend();
+  if("serviceWorker" in navigator){
+    try{ await navigator.serviceWorker.register("sw.js"); }catch(e){}
+  }
+})();
+</script>
+</body>
+</html>
