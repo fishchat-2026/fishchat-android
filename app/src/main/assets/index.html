@@ -490,14 +490,19 @@ async function regenerate(){
 
 /* ---------- attachments ---------- */
 async function addImages(files){
+  let added=0;
   for(const f of files){
-    if(!f.type.startsWith("image/")) continue;
+    const isImg = !f.type || f.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|heic|heif)$/i.test(f.name||"");
+    if(!isImg) continue;
+    added++;
     const fid=newId();
     await put("files",{id:fid,blob:f,name:f.name,type:f.type});
     pending.push({fid,name:f.name});
     blobUrls.set(fid,URL.createObjectURL(f));
   }
   renderPending(); updateSend();
+  if(!added) toast("没拿到图片，换一张或再选一次");
+  else toast("已添加 "+added+" 张图");
 }
 function renderPending(){
   let bar=$("#pendingbar");
