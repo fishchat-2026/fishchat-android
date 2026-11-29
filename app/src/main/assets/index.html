@@ -536,12 +536,17 @@ async function importZip(file){
   toast("解析中…");
   try{
     const zip=await JSZip.loadAsync(file);
-    const idxFile=zip.file("chat_session_index.json");
-    if(!idxFile) throw new Error("包里没有 chat_session_index.json");
-    const idx=JSON.parse(await idxFile.async("string"));
+    const names=Object.keys(zip.files);
+    let idxName=names.find(n=>/chat_session_index\.json$/i.test(n));
+    if(!idxName){
+      if(names.find(n=>/backup\.json$/i.test(n))) return importOwn(file);
+      throw new Error("这个包里没有官方的索引文件，确认选的是 DeepSeek 导出的 zip");
+    }
+    const prefix=idxName.replace(/chat_session_index\.json$/i, "");
+    const idx=JSON.parse(await zip.file(idxName).async("string"));
     let n=0, total=idx.length;
     for(const meta of idx){
-      const f=zip.file("chat_sessions/"+meta.id+".json");
+      const f=zip.file(prefix+"chat_sessions/"+meta.id+".json") || zip.file("chat_sessions/"+meta.id+".json");
       if(!f) continue;
       const s=JSON.parse(await f.async("string"));
       const old = await get("convs","imp-"+s.id);
@@ -555,7 +560,7 @@ async function importZip(file){
           else if(fr.type==="FILE" && fr.files){
             for(const ff of fr.files){
               if(!ff.is_image) continue;
-              const zf = ff.export_path && zip.file(ff.export_path);
+              const zf = ff.export_path && (zip.file(prefix+ff.export_path) || zip.file(ff.export_path));
               if(!zf) continue;
               const blob=await zf.async("blob");
               const fid=newId();
