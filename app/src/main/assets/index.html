@@ -543,7 +543,9 @@ async function importZip(file){
       throw new Error("这个包里没有官方的索引文件，确认选的是 DeepSeek 导出的 zip");
     }
     const prefix=idxName.replace(/chat_session_index\.json$/i, "");
-    const idx=JSON.parse(await zip.file(idxName).async("string"));
+    const idxFile=zip.file(idxName);
+    if(!idxFile) throw new Error("索引文件读不出来");
+    const idx=JSON.parse(await idxFile.async("string"));
     let n=0, total=idx.length;
     for(const meta of idx){
       const f=zip.file(prefix+"chat_sessions/"+meta.id+".json") || zip.file("chat_sessions/"+meta.id+".json");
@@ -611,18 +613,27 @@ async function importOwn(file){
   try{
     const zip=await JSZip.loadAsync(file);
     const bf=zip.file("backup.json");
-    if(!bf) throw new Error("不是本应用的备份");
+    if(!bf){
+      const hasOfficial=Object.keys(zip.files).some(n=>/chat_session_index\.json$/i.test(n));
+      if(hasOfficial) return importZip(file);
+      throw new Error("这个包既不是本应用的备份，也不是官方导出包");
+    }
     const data=JSON.parse(await bf.async("string"));
     let n=0;
     for(const c of (data.conversations||[])){
       if(await get("convs",c.id)) continue;
       await put("convs",c); convs.push(c); n++;
     }
-    const names=Object.keys(zip.files).filter(x=>x.startsWith("files/"));
+    const names=Object.keys(zip.files).filter(x=>x.startsWith("files/") && !x.endsWith("/"));
     for(const name of names){
       const id=name.slice(6);
+      if(!id) continue;
       if(await get("files",id)) continue;
-      const blob=await zip.file(name).async("blob");
+      const zf=zip.file(name);
+      if(!zf) continue;
+      let blob=null;
+      try{ blob=await zf.async("blob"); }catch(e){ continue; }
+      if(!blob) continue;
       await put("files",{id,blob,name:id,type:blob.type||"image/webp"});
     }
     convs.sort((a,b)=>b.updatedAt-a.updatedAt);
