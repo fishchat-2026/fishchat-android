@@ -5,6 +5,9 @@ on:
   push:
     branches: [ main ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -16,6 +19,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Ensure signing key
+        run: |
+          if [ ! -f fishchat.jks ]; then
+            keytool -genkeypair -keystore fishchat.jks -alias fishchat \
+              -storepass fishchat123 -keypass fishchat123 \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=FishChat, O=FishChat, C=CN"
+            git config user.email "actions@users.noreply.github.com"
+            git config user.name "github-actions"
+            git add fishchat.jks
+            git commit -m "add signing key"
+            git push
+          fi
+
       - name: Ensure gradle
         run: |
           if ! command -v gradle >/dev/null 2>&1; then
@@ -25,13 +42,7 @@ jobs:
           fi
           gradle -v || true
 
-      - name: Keep debug keystore stable
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: android-debug-keystore-v1
-
-      - name: Build debug APK
+      - name: Build APK
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - uses: actions/upload-artifact@v4
