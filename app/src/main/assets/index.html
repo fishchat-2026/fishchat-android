@@ -85,6 +85,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .field textarea{min-height:90px;resize:vertical}
 .btn{width:100%;padding:12px;border-radius:12px;background:var(--blue);color:#fff;text-align:center;font-size:15px;margin-top:4px}
 .hint{font-size:12px;color:#6b7280;margin-top:8px;line-height:1.5}
+#selchip{position:fixed;z-index:70;display:none;background:#31405a;color:#e6edfa;font-size:13px;padding:7px 13px;border-radius:16px;border:1px solid #46597c}
+#selchip.on{display:block}
 #lightbox{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:60;display:none;align-items:center;justify-content:center}
 #lightbox.on{display:flex}
 #lightbox img{max-width:96vw;max-height:92vh;object-fit:contain}
@@ -128,6 +130,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 <input type="file" id="zipfile" accept=".zip" style="position:absolute;left:-9999px;opacity:0;width:1px;height:1px">
 <input type="file" id="backupzip" accept=".zip" style="position:absolute;left:-9999px;opacity:0;width:1px;height:1px">
 <input type="file" id="imgfile" accept="image/*" multiple style="display:none">
+<div id="selchip">引用所选</div>
 <div id="lightbox"><img alt=""></div>
 <div id="toast"></div>
 
@@ -742,6 +745,33 @@ $("#backupzip").onchange=e=>{ const f=e.target.files[0]; e.target.value=""; if(f
 $("#imgfile").onchange=e=>{ addImages([...e.target.files]); e.target.value=""; };
 $("#sheet").onclick=e=>{ if(e.target.id==="sheet") closeSheet(); };
 $("#lightbox").onclick=hideImg;
+
+let selTimer=null;
+function updateSelChip(){
+  clearTimeout(selTimer);
+  selTimer=setTimeout(()=>{
+    const chip=$("#selchip");
+    const sel=window.getSelection();
+    const text=sel?String(sel).trim():"";
+    const box=$("#msgs");
+    if(!text || !sel.rangeCount || !box.contains(sel.anchorNode)){ chip.classList.remove("on"); return; }
+    const r=sel.getRangeAt(0).getBoundingClientRect();
+    if(!r || (!r.width && !r.height)){ chip.classList.remove("on"); return; }
+    chip.classList.add("on");
+    chip.dataset.text=text;
+    chip.style.left=Math.max(12, Math.min(window.innerWidth-110, r.left + r.width/2 - 40))+"px";
+    chip.style.top=Math.max(70, r.top - 44)+"px";
+  }, 120);
+}
+document.addEventListener("selectionchange", updateSelChip);
+$("#msgs").addEventListener("scroll", ()=>{ $("#selchip").classList.remove("on"); });
+$("#selchip").onclick=()=>{
+  const chip=$("#selchip");
+  const t=chip.dataset.text||"";
+  chip.classList.remove("on");
+  const sel=window.getSelection(); if(sel) sel.removeAllRanges();
+  if(t) insertQuote(t);
+};
 $("#warnexport").onclick=()=>{ exportAll(); };
 $("#warndismiss").onclick=async()=>{ $("#warnbar").classList.remove("on"); if(cur){ cur.backupWarned=true; await put("convs",cur); } };
 $("#send").onclick=()=>{ if(streaming){ abortCtl&&abortCtl.abort(); }else send(); };
